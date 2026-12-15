@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gerador de Figurinhas</title>
+  <meta name="description" content="Transforme vídeos e GIFs das redes sociais em figurinhas animadas para o WhatsApp, direto no navegador.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎞️</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Gerador de Figurinhas</h1>
+    <p class="sub">Transforma vídeo ou GIF em figurinha animada de WhatsApp. A conversão roda inteira no seu navegador: nada é enviado para servidor.</p>
+  </header>
+
+  <main>
+    <!-- 1. Origem -->
+    <section class="card">
+      <h2><span class="n">1</span> Escolha o vídeo</h2>
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab active" data-tab="link" aria-selected="true">Link</button>
+        <button role="tab" class="tab" data-tab="file" aria-selected="false">Arquivo</button>
+      </div>
+
+      <div class="tab-panel" id="panel-link">
+        <form id="link-form" class="row">
+          <input id="link-input" type="url" inputmode="url" placeholder="Cole o link do Instagram, TikTok, X, YouTube, Giphy…" required>
+          <button type="submit" class="primary">Buscar</button>
+        </form>
+        <p class="hint" id="api-hint"></p>
+        <div id="picker" class="picker" hidden></div>
+      </div>
+
+      <div class="tab-panel" id="panel-file" hidden>
+        <label class="drop" id="drop">
+          <input id="file-input" type="file" accept="video/*,image/gif,image/png,image/jpeg,image/webp">
+          <span><strong>Toque para escolher</strong> ou arraste um vídeo, GIF ou imagem aqui</span>
+        </label>
+      </div>
+
+      <p class="status" id="source-status" role="status"></p>
+    </section>
+
+    <!-- 2. Ajustes -->
+    <section class="card" id="edit-card" hidden>
+      <h2><span class="n">2</span> Ajuste o recorte</h2>
+      <div class="preview-wrap">
+        <video id="src-video" playsinline muted loop controls></video>
+        <img id="src-image" alt="Imagem de origem" hidden>
+      </div>
+      <div class="grid" id="time-controls">
+        <label>Início (s)
+          <input id="start" type="number" min="0" step="0.1" value="0">
+        </label>
+        <label>Duração (s, máx. 10)
+          <input id="duration" type="number" min="0.5" max="10" step="0.5" value="5">
+        </label>
+      </div>
+      <button type="button" class="link-btn" id="use-current">Usar o ponto atual do vídeo como início</button>
+      <fieldset>
+        <legend>Enquadramento</legend>
+        <label class="radio"><input type="radio" name="fit" value="contain" checked> Mostrar tudo (sobra transparente)</label>
+        <label class="radio"><input type="radio" name="fit" value="cover"> Preencher o quadrado (corta as bordas)</label>
+      </fieldset>
+      <button id="generate" class="primary big">Gerar figurinha</button>
+      <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
+      <p class="status" id="gen-status" role="status"></p>
+    </section>
+
+    <!-- 3. Resultado -->
+    <section class="card" id="result-card" hidden>
+      <h2><span class="n">3</span> Pronto!</h2>
+      <div class="sticker-bg"><img id="result" alt="Figurinha gerada"></div>
+      <p class="meta" id="result-meta"></p>
+      <div class="row">
+        <button id="share" class="primary" hidden>Enviar para o WhatsApp</button>
+        <a id="download" class="button" download="figurinha.webp">Baixar .webp</a>
+      </div>
+      <details class="tips">
+        <summary>Como virar figurinha no WhatsApp?</summary>
+        <ul>
+          <li><strong>WhatsApp Web / Desktop:</strong> arraste o <code>.webp</code> baixado para a conversa. Ele costuma ser enviado como figurinha, e aí é só favoritar.</li>
+          <li><strong>Android:</strong> toque em “Enviar para o WhatsApp” e escolha a conversa (pode ser o seu próprio número).</li>
+          <li><strong>iPhone:</strong> o WhatsApp no iOS geralmente recebe o arquivo como imagem. O caminho mais confiável é enviar pelo WhatsApp Web.</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <button class="link-btn" id="open-settings">⚙️ Configurar extração de links</button>
+    <span>· Use só conteúdo que você tem direito de usar.</span>
+  </footer>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Extração de links</h2>
+      <p>O navegador não pode baixar direto do Instagram/TikTok/X (bloqueio de CORS). Para isso a página usa uma instância da API <a href="https://github.com/imputnet/cobalt" target="_blank" rel="noopener">cobalt</a>, que você mesmo pode hospedar de graça.</p>
+      <label>URL da API cobalt
+        <input id="api-url" type="url" placeholder="https://minha-cobalt.exemplo.com/">
+      </label>
+      <label>Chave da API (opcional)
+        <input id="api-key" type="password" placeholder="só se a sua instância exigir" autocomplete="off">
+      </label>
+      <p class="hint">Fica salvo apenas neste navegador. Links diretos de <code>.mp4</code>/<code>.gif</code> (ex.: Giphy) funcionam mesmo sem API.</p>
+      <div class="row end">
+        <button value="cancel" formnovalidate>Cancelar</button>
+        <button value="save" class="primary" id="save-settings">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
