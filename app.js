@@ -41,7 +41,7 @@ const settings = {
 function refreshApiHint() {
   $('api-hint').innerHTML = settings.url
     ? `Extração via <code>${escapeHtml(new URL(settings.url).host)}</code>.`
-    : 'Links do X e links diretos de .mp4/.gif funcionam sem configurar nada. Para Instagram, TikTok e outros: <button type="button" class="link-btn" data-open-settings>configurar API</button>';
+    : 'Links do X, do TikTok e links diretos de .mp4/.gif funcionam sem configurar nada. Para Instagram e outros: <button type="button" class="link-btn" data-open-settings>configurar API</button>';
 }
 function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,11 +91,19 @@ $('link-form').addEventListener('submit', async (e) => {
         if (!settings.url) throw err;
         media = await cobaltResolve(url); // plano B
       }
+    } else if (TIKTOK.test(parsed.hostname)) {
+      setStatus(status, 'Procurando o vídeo no TikTok…');
+      try {
+        media = await tiktokResolve(url);
+      } catch (err) {
+        if (!settings.url) throw err;
+        media = await cobaltResolve(url); // plano B
+      }
     } else if (settings.url) {
       setStatus(status, 'Procurando o vídeo no link…');
       media = await cobaltResolve(url);
     } else {
-      throw new Error('Links do X funcionam direto. Para Instagram, TikTok e outros, configure uma API cobalt (⚙️ no rodapé) ou baixe o vídeo e use a aba “Arquivo”.');
+      throw new Error('Links do X e do TikTok funcionam direto. Para Instagram e outros, configure uma API cobalt (⚙️ no rodapé) ou baixe o vídeo e use a aba “Arquivo”.');
     }
     if (media.picker) {
       showPicker(media.picker);
@@ -149,6 +157,33 @@ async function xResolve(url) {
     return { url: items[0].url, filename: `${name}.${items[0].type === 'photo' ? 'jpg' : 'mp4'}` };
   }
   return { picker: items };
+}
+
+/* TikTok: sem configuração, via API pública tikwm (CORS liberado).
+   A CDN de vídeos do TikTok também libera download pelo navegador. */
+const TIKTOK = /(^|\.)tiktok\.com$/i;
+
+async function tiktokResolve(url) {
+  let res;
+  try {
+    res = await fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(url)}&hd=1`, { referrerPolicy: 'no-referrer' });
+  } catch {
+    throw new Error('Não consegui consultar o TikTok agora. Tente de novo em instantes.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!data) throw new Error('O serviço do TikTok está ocupado. Espere alguns segundos e tente de novo.');
+  if (data.code !== 0 || !data.data) {
+    throw new Error(/limit/i.test(data.msg || '') ? 'Muitos pedidos seguidos ao TikTok. Espere alguns segundos.' : 'Não encontrei esse vídeo do TikTok (apagado, privado ou link errado).');
+  }
+  const d = data.data;
+  const name = `tiktok_${d.id}`;
+  if (d.images?.length) { // post de fotos (carrossel)
+    if (d.images.length === 1) return { url: d.images[0], filename: `${name}.jpg` };
+    return { picker: d.images.map((u) => ({ type: 'photo', url: u, thumb: u })) };
+  }
+  const video = d.hdplay || d.play;
+  if (!video) throw new Error('Esse post do TikTok não tem vídeo.');
+  return { url: video, filename: `${name}.mp4` };
 }
 
 async function cobaltResolve(url) {
