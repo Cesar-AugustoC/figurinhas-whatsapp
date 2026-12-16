@@ -11,13 +11,13 @@
 <body>
   <header>
     <h1>Gerador de Figurinhas</h1>
-    <p class="sub">Transforma vídeo ou GIF em figurinha animada de WhatsApp. A conversão roda inteira no seu navegador: nada é enviado para servidor.</p>
+    <p class="sub">Transforma vídeo, GIF ou imagem em figurinha de WhatsApp (animada ou estática). A conversão roda inteira no seu navegador: nada é enviado para servidor.</p>
   </header>
 
   <main>
     <!-- 1. Origem -->
     <section class="card">
-      <h2><span class="n">1</span> Escolha o vídeo</h2>
+      <h2><span class="n">1</span> Escolha o vídeo, GIF ou imagem</h2>
       <div class="tabs" role="tablist">
         <button role="tab" class="tab active" data-tab="link" aria-selected="true">Link</button>
         <button role="tab" class="tab" data-tab="file" aria-selected="false">Arquivo</button>
@@ -34,8 +34,8 @@
 
       <div class="tab-panel" id="panel-file" hidden>
         <label class="drop" id="drop">
-          <input id="file-input" type="file" accept="video/*,image/gif,image/png,image/jpeg,image/webp">
-          <span><strong>Toque para escolher</strong> ou arraste um vídeo, GIF ou imagem aqui</span>
+          <input id="file-input" type="file" accept="video/*,image/*">
+          <span><strong>Toque para escolher</strong> ou arraste um vídeo, GIF ou imagem aqui<br><small>Também dá para colar uma imagem copiada (Ctrl+V)</small></span>
         </label>
       </div>
 

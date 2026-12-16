@@ -10,7 +10,7 @@ const MAX_STATIC = 100 * 1024;
 const MAX_SECONDS = 10;
 
 const $ = (id) => document.getElementById(id);
-const state = { blob: null, kind: null, name: 'entrada' }; // kind: 'video' | 'gif' | 'image'
+const state = { blob: null, converted: null, kind: null, name: 'entrada' }; // kind: 'video' | 'gif' | 'image'
 let ffmpeg = null;
 let ffmpegLoading = null;
 let resultUrl = null;
@@ -73,7 +73,7 @@ $('link-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const url = $('link-input').value.trim();
   const status = $('source-status');
-  const btn = e.submitter;
+  const btn = e.submitter || $('link-form').querySelector('button');
   $('picker').hidden = true;
   btn.disabled = true;
   try {
@@ -198,18 +198,68 @@ drop.addEventListener('drop', (e) => {
   if (f) setSource(f, f.name);
 });
 
+/* ---------------- Colar (Ctrl+V): imagem ou link ---------------- */
+document.addEventListener('paste', (e) => {
+  const file = [...(e.clipboardData?.files || [])].find((f) => /^(image|video)\//.test(f.type));
+  if (file) {
+    e.preventDefault();
+    setSource(file, file.name || `colado.${file.type.split('/')[1] || 'png'}`);
+    return;
+  }
+  const text = e.clipboardData?.getData('text')?.trim();
+  if (text && /^https?:\/\//.test(text) && e.target !== $('link-input') && !e.target.closest('dialog')) {
+    e.preventDefault();
+    document.querySelector('[data-tab=link]').click();
+    $('link-input').value = text;
+    $('link-form').requestSubmit();
+  }
+});
+
 /* ---------------- Fonte carregada ---------------- */
 function detectKind(blob, name) {
   const t = blob.type || '';
   if (t === 'image/gif' || /\.gif$/i.test(name)) return 'gif';
-  if (t.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(name)) return 'image';
+  if (t.startsWith('image/') || /\.(png|jpe?g|webp|avif|bmp|svg|ico|tiff?)$/i.test(name)) return 'image';
   return 'video';
 }
 
+// O ffmpeg.wasm não lê todo formato de imagem (AVIF, SVG, WebP animado…). O navegador lê:
+// decodificamos aqui e entregamos um PNG ao conversor.
+async function imageToPng(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let w = img.naturalWidth || 512, h = img.naturalHeight || 512;
+    const k = Math.min(1, 2048 / Math.max(w, h));
+    w = Math.round(w * k); h = Math.round(h * k);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    return await new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('Não consegui ler essa imagem.'))), 'image/png'));
+  } catch {
+    throw new Error('Não consegui ler essa imagem. Tente PNG ou JPG.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function setSource(blob, name) {
+  const kind = detectKind(blob, name);
+  if (kind === 'image') {
+    try {
+      state.converted = await imageToPng(blob);
+    } catch (err) {
+      setStatus($('source-status'), err.message, true);
+      return;
+    }
+  } else {
+    state.converted = null;
+  }
   state.blob = blob;
   state.name = name;
-  state.kind = detectKind(blob, name);
+  state.kind = kind;
   const url = URL.createObjectURL(blob);
   const video = $('src-video');
   const img = $('src-image');
@@ -295,8 +345,9 @@ async function generate() {
   try {
     setStatus(status, ffmpeg ? 'Preparando…' : 'Baixando o conversor (só na primeira vez, ~30 MB)…');
     const ff = await getFFmpeg();
-    const inName = `in.${inputExt()}`;
-    await ff.writeFile(inName, new Uint8Array(await state.blob.arrayBuffer()));
+    const src = state.converted || state.blob;
+    const inName = state.converted ? 'in.png' : `in.${inputExt()}`;
+    await ff.writeFile(inName, new Uint8Array(await src.arrayBuffer()));
     const fit = document.querySelector('input[name=fit]:checked').value;
     const isStatic = state.kind === 'image';
     const start = Math.max(0, parseFloat($('start').value) || 0);
