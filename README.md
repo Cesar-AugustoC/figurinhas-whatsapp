@@ -7,8 +7,9 @@ A conversão roda **no navegador** com [ffmpeg.wasm](https://github.com/ffmpegwa
 ## Como usar
 1. **Arquivo:** envie um vídeo, GIF ou imagem. Funciona sempre.
 2. **Link:** cole o link do Instagram, TikTok, X, YouTube etc.
-   - Links diretos de `.mp4` ou `.gif` (ex.: Giphy) funcionam sem configurar nada.
-   - Links de redes sociais precisam de uma instância da API [cobalt](https://github.com/imputnet/cobalt), configurada no ⚙️ do rodapé. O navegador não consegue baixar direto dessas redes por causa do CORS.
+   - **X/Twitter** funciona sem configurar nada (via API pública [FxTwitter](https://github.com/FixTweet/FxTwitter)).
+   - Links diretos de `.mp4` ou `.gif` (ex.: Giphy) também funcionam direto.
+   - Instagram, TikTok, YouTube e outros precisam de uma instância da API [cobalt](https://github.com/imputnet/cobalt), configurada no ⚙️ do rodapé. O navegador não consegue baixar direto dessas redes por causa do CORS.
 3. Escolha o trecho e o enquadramento, gere, e baixe ou compartilhe.
 
 ## Publicar no GitHub Pages

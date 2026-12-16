@@ -41,7 +41,7 @@ const settings = {
 function refreshApiHint() {
   $('api-hint').innerHTML = settings.url
     ? `Extração via <code>${escapeHtml(new URL(settings.url).host)}</code>.`
-    : 'Sem API de extração configurada: só links diretos de .mp4/.gif funcionam. <button type="button" class="link-btn" data-open-settings>Configurar</button>';
+    : 'Links do X e links diretos de .mp4/.gif funcionam sem configurar nada. Para Instagram, TikTok e outros: <button type="button" class="link-btn" data-open-settings>configurar API</button>';
 }
 function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,16 +77,26 @@ $('link-form').addEventListener('submit', async (e) => {
   $('picker').hidden = true;
   btn.disabled = true;
   try {
-    if (DIRECT_MEDIA.test(new URL(url).pathname) || !settings.url) {
-      if (!DIRECT_MEDIA.test(new URL(url).pathname)) {
-        throw new Error('Para links de redes sociais, configure uma API cobalt (⚙️ no rodapé) ou baixe o vídeo e use a aba “Arquivo”.');
-      }
+    const parsed = new URL(url);
+    let media;
+    if (DIRECT_MEDIA.test(parsed.pathname)) {
       setStatus(status, 'Baixando arquivo…');
       await loadFromUrl(url);
       return;
+    } else if (X_STATUS.test(url)) {
+      setStatus(status, 'Procurando o vídeo no post do X…');
+      try {
+        media = await xResolve(url);
+      } catch (err) {
+        if (!settings.url) throw err;
+        media = await cobaltResolve(url); // plano B
+      }
+    } else if (settings.url) {
+      setStatus(status, 'Procurando o vídeo no link…');
+      media = await cobaltResolve(url);
+    } else {
+      throw new Error('Links do X funcionam direto. Para Instagram, TikTok e outros, configure uma API cobalt (⚙️ no rodapé) ou baixe o vídeo e use a aba “Arquivo”.');
     }
-    setStatus(status, 'Procurando o vídeo no link…');
-    const media = await cobaltResolve(url);
     if (media.picker) {
       showPicker(media.picker);
       setStatus(status, 'Esse post tem várias mídias. Escolha uma:');
@@ -101,6 +111,45 @@ $('link-form').addEventListener('submit', async (e) => {
     btn.disabled = false;
   }
 });
+
+/* X / Twitter: sem configuração, via API pública FxTwitter (CORS liberado).
+   O servidor de vídeos do X (video.twimg.com) também libera download pelo navegador. */
+const X_STATUS = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx)\.com\/(\w+)\/status(?:es)?\/(\d+)/i;
+
+function pickMp4(item) {
+  const list = (item.formats || []).filter((f) => f.container === 'mp4' && f.url)
+    .concat((item.variants || []).filter((v) => v.content_type === 'video/mp4' && v.url))
+    .sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0));
+  if (!list.length) return item.url;
+  // A figurinha tem 512 px: a melhor versão até ~2,5 Mbps já sobra e baixa mais rápido.
+  const ok = list.filter((f) => (f.bitrate || 0) <= 2_500_000);
+  return (ok.length ? ok[ok.length - 1] : list[0]).url;
+}
+
+async function xResolve(url) {
+  const [, user, id] = url.match(X_STATUS);
+  let res;
+  try {
+    res = await fetch(`https://api.fxtwitter.com/${user}/status/${id}`, { referrerPolicy: 'no-referrer' });
+  } catch {
+    throw new Error('Não consegui consultar o post do X agora. Tente de novo em instantes.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.tweet) {
+    throw new Error(res.status === 404 ? 'Post do X não encontrado (apagado, privado ou com restrição de idade).' : `O X não respondeu (HTTP ${res.status}).`);
+  }
+  const items = (data.tweet.media?.all || []).map((m) => ({
+    type: m.type,
+    url: m.type === 'photo' ? m.url : pickMp4(m),
+    thumb: m.thumbnail_url || (m.type === 'photo' ? m.url : undefined),
+  })).filter((m) => m.url);
+  if (!items.length) throw new Error('Esse post do X não tem vídeo, GIF nem imagem.');
+  const name = `x_${user}_${id}`;
+  if (items.length === 1) {
+    return { url: items[0].url, filename: `${name}.${items[0].type === 'photo' ? 'jpg' : 'mp4'}` };
+  }
+  return { picker: items };
+}
 
 async function cobaltResolve(url) {
   const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
@@ -174,7 +223,8 @@ function showPicker(items) {
 async function loadFromUrl(url, filename) {
   let res;
   try {
-    res = await fetch(url);
+    // Sem Referer: o servidor de vídeos do X (e outros CDNs) recusa pedidos vindos de outros sites.
+    res = await fetch(url, { referrerPolicy: 'no-referrer' });
   } catch {
     throw new Error('O site bloqueou o download pelo navegador (CORS). Baixe o arquivo e use a aba “Arquivo”.');
   }
